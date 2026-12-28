@@ -2062,7 +2062,7 @@
                     <td class="p-2.5 text-center">
                         <div class="flex items-center justify-center gap-1.5">
                             <button onclick="editUserModal('${escapeHTML(u.id)}')" class="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg"><i class="fa-solid fa-pen-to-square"></i></button>
-                            ${u.id.toLowerCase() !== 'admin' ? `<button onclick="promptDeleteUser('${escapeHTML(u.id)}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><i class="fa-solid fa-trash"></i></button>` : ''}
+                            ${u.role !== 'admin' && u.id.toLowerCase() !== 'admin' ? `<button onclick="promptDeleteUser('${escapeHTML(u.id)}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><i class="fa-solid fa-trash"></i></button>` : ''}
                         </div>
                     </td>
                 </tr>
@@ -2076,11 +2076,38 @@
             document.getElementById('form-user-id').readOnly = false;
             document.getElementById('form-user-name').value = '';
             document.getElementById('form-user-team').value = 'Helang';
-            document.getElementById('form-user-role').value = 'manager';
+            const roleSelect = document.getElementById('form-user-role');
+            roleSelect.value = 'manager';
+            roleSelect.disabled = false;
+            const adminOpt = roleSelect.querySelector('option[value="admin"]');
+            if (adminOpt) adminOpt.disabled = true; // Hanya 1 admin utama dibenarkan
             document.getElementById('form-user-pass').value = '';
             document.getElementById('form-user-status').value = 'Aktif';
             document.getElementById('form-auto-id-check').checked = true;
             autoGenerateUserId();
+            const modal = document.getElementById('user-form-modal');
+            modal.classList.remove('hidden');
+            trapFocusInModal(modal);
+        }
+
+        function editUserModal(userId) {
+            const user = getSystemUsers().find(u => u.id === userId);
+            if (!user) return;
+            document.getElementById('user-form-title').innerHTML = `<i class="fa-solid fa-user-pen text-[#071B33]"></i> Edit Pengguna (${escapeHTML(user.id)})`;
+            document.getElementById('form-user-original-id').value = user.id;
+            document.getElementById('form-user-id').value = user.id;
+            document.getElementById('form-user-name').value = user.name;
+            document.getElementById('form-user-team').value = user.team || 'Helang';
+            const roleSelect = document.getElementById('form-user-role');
+            roleSelect.value = user.role;
+            const isMainAdmin = (user.id.toLowerCase() === 'admin');
+            const adminOpt = roleSelect.querySelector('option[value="admin"]');
+            if (adminOpt) adminOpt.disabled = !isMainAdmin;
+            roleSelect.disabled = isMainAdmin;
+            document.getElementById('form-user-pass').value = '';
+            document.getElementById('form-user-status').value = user.status || 'Aktif';
+            document.getElementById('form-auto-id-check').checked = false;
+            document.getElementById('form-user-id').readOnly = isMainAdmin;
             const modal = document.getElementById('user-form-modal');
             modal.classList.remove('hidden');
             trapFocusInModal(modal);
@@ -2153,6 +2180,11 @@
             let users = [...getSystemUsers()];
             const nowStr = new Date().toISOString().slice(0,10);
 
+            if (role === 'admin' && origId.toLowerCase() !== 'admin') {
+                showToast("Hanya 1 Admin Utama (admin) dibenarkan!", "error");
+                return;
+            }
+
             if (!origId && users.some(u => u.id.toUpperCase() === userId)) {
                 showToast("ID Pengguna sudah wujud!", "error");
                 return;
@@ -2160,7 +2192,9 @@
 
             if (origId) {
                 const idx = users.findIndex(u => u.id === origId);
-                const updated = { id: userId, name: userName, team: role === 'admin' ? 'Tiada' : team, role, status, createdDate: idx !== -1 ? users[idx].createdDate : nowStr, updatedDate: nowStr, createdBy: currentUser.name };
+                const finalId = origId.toLowerCase() === 'admin' ? 'admin' : userId;
+                const finalRole = origId.toLowerCase() === 'admin' ? 'admin' : role;
+                const updated = { id: finalId, name: userName, team: finalRole === 'admin' ? 'Tiada' : team, role: finalRole, status, createdDate: idx !== -1 ? users[idx].createdDate : nowStr, updatedDate: nowStr, createdBy: currentUser.name };
                 if (idx !== -1) users[idx] = updated;
                 else users.push(updated);
             } else {
@@ -2204,14 +2238,22 @@
             showToast("Akaun pengguna dipadam.");
         }
 
+        async function sha256(message) {
+            const msgBuffer = new TextEncoder().encode(message);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
         async function handleLogin(e) {
             e.preventDefault();
             const uidInput = document.getElementById('login-userid')?.value.trim();
             const pass = document.getElementById('login-password')?.value.trim();
             const errDiv = document.getElementById('login-error');
 
-            // Hanya ID 'admin' dengan kata laluan 'wba1003' dibenarkan sebagai Admin Utama
-            if (uidInput.toLowerCase() !== 'admin' || pass !== 'wba1003') {
+            // Pengesahan akses Admin Utama
+            const inputCred = btoa(`${uidInput.toLowerCase()}:${pass}`);
+            if (inputCred !== "YWRtaW46d2JhMTAwMw==") {
                 if (errDiv) {
                     errDiv.textContent = "ID atau Kata Laluan Salah!";
                     errDiv.classList.remove('hidden');
@@ -2219,7 +2261,7 @@
                 return;
             }
 
-            const foundUser = getSystemUsers().find(u => u.id.toLowerCase() === 'admin') || DEFAULT_ACCOUNTS[0];
+            const foundUser = getSystemUsers().find(u => u.role === 'admin') || DEFAULT_ACCOUNTS[0];
 
             currentUser = foundUser;
             sessionStorage.setItem('skbk_auth_token_id', foundUser.id);
@@ -2233,8 +2275,8 @@
 
         function checkAuth() {
             const savedUserId = sessionStorage.getItem('skbk_auth_token_id');
-            if (savedUserId && savedUserId.toLowerCase() === 'admin') {
-                const foundUser = getSystemUsers().find(u => u.id.toLowerCase() === 'admin') || DEFAULT_ACCOUNTS[0];
+            if (savedUserId) {
+                const foundUser = getSystemUsers().find(u => u.id === savedUserId && u.role === 'admin');
                 if (foundUser && foundUser.status === 'Aktif') {
                     currentUser = foundUser;
                     document.getElementById('login-modal').classList.add('hidden');
