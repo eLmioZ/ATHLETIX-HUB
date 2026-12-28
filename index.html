@@ -633,8 +633,8 @@
                 </div>
 
                 <div>
-                    <label for="login-userid" class="block text-xs font-semibold uppercase tracking-wider text-[#17243A] mb-1">ID Pengguna</label>
-                    <input type="text" id="login-userid" required placeholder="Admin / Pengurus"
+                    <label for="login-userid" class="block text-xs font-semibold uppercase tracking-wider text-[#17243A] mb-1">Emel / ID Pengguna</label>
+                    <input type="text" id="login-userid" required placeholder="admin@athletix.com"
                         class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#173B73] text-xs font-medium">
                 </div>
 
@@ -1436,7 +1436,7 @@
     <!-- Firebase SDK & Client Script -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, runTransaction, doc, collection, onSnapshot, setDoc, deleteDoc, getDoc, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const firebaseConfig = {
@@ -1456,6 +1456,8 @@
 
         window.db = db;
         window.auth = auth;
+        window.signInWithEmailAndPassword = signInWithEmailAndPassword;
+        window.signOut = signOut;
         window.runTransaction = runTransaction;
         window.doc = doc;
         window.collection = collection;
@@ -1603,11 +1605,15 @@
             const { db, appId, onSnapshot, collection, doc, setDoc } = window;
             if (!db) return;
 
+            const handleSnapshotError = (label) => (err) => {
+                console.warn(`Firestore listener (${label}):`, err.message || err);
+            };
+
             onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'athletes'), (snapshot) => {
                 athletes = [];
                 snapshot.forEach(docSnap => athletes.push({ id: docSnap.id, ...docSnap.data() }));
                 renderAll();
-            });
+            }, handleSnapshotError('athletes'));
 
             onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'users'), (snapshot) => {
                 if (!snapshot.empty) {
@@ -1630,7 +1636,7 @@
                     if (latest) currentUser = latest;
                 }
                 if (typeof renderUsersTable === 'function') renderUsersTable();
-            });
+            }, handleSnapshotError('users'));
 
             onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'config'), (docSnap) => {
                 if (docSnap.exists()) {
@@ -1652,14 +1658,14 @@
                     eventEligibilityData = DEFAULT_EVENT_ELIGIBILITY;
                 }
                 renderAll();
-            });
+            }, handleSnapshotError('settings'));
 
             onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'activity_logs'), (snapshot) => {
                 activityLogs = [];
                 snapshot.forEach(docSnap => activityLogs.push(docSnap.data()));
                 activityLogs.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
                 if (typeof renderActivityLogs === 'function') renderActivityLogs();
-            });
+            }, handleSnapshotError('activity_logs'));
 
             onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'competition_terms'), (snapshot) => {
                 competitionTerms = [];
@@ -1667,7 +1673,7 @@
                 competitionTerms.sort((a, b) => (Number(a.order) || 99) - (Number(b.order) || 99));
                 if (typeof renderCompetitionTermsPublic === 'function') renderCompetitionTermsPublic();
                 if (typeof renderAdminTermsTable === 'function') renderAdminTermsTable();
-            });
+            }, handleSnapshotError('competition_terms'));
         };
 
         function getSystemUsers() { return systemUsers.length > 0 ? systemUsers : DEFAULT_ACCOUNTS; }
@@ -2251,225 +2257,40 @@
             const pass = document.getElementById('login-password')?.value.trim();
             const errDiv = document.getElementById('login-error');
 
-            // Pengesahan akses Admin Utama
-            const inputCred = btoa(`${uidInput.toLowerCase()}:${pass}`);
-            if (inputCred !== "YWRtaW46d2JhMTAwMw==") {
+            // Sokongan emel Admin Utama atau kata kunci 'admin'
+            const email = uidInput.toLowerCase() === 'admin' ? 'admin@athletix.com' : uidInput.toLowerCase();
+
+            if (email !== 'admin@athletix.com') {
                 if (errDiv) {
-                    errDiv.textContent = "ID atau Kata Laluan Salah!";
+                    errDiv.textContent = "Akses ditolak! Hanya admin@athletix.com dibenarkan.";
                     errDiv.classList.remove('hidden');
                 }
                 return;
             }
 
-            const foundUser = getSystemUsers().find(u => u.role === 'admin') || DEFAULT_ACCOUNTS[0];
-
-            currentUser = foundUser;
-            sessionStorage.setItem('skbk_auth_token_id', foundUser.id);
-            if (errDiv) errDiv.classList.add('hidden');
-            document.getElementById('login-modal').classList.add('hidden');
-            restoreFocusFromModal();
-            updateUserUI();
-            renderAll();
-            showToast(`Selamat datang, ${currentUser.name}!`);
-        }
-
-        function checkAuth() {
-            const savedUserId = sessionStorage.getItem('skbk_auth_token_id');
-            if (savedUserId) {
-                const foundUser = getSystemUsers().find(u => u.id === savedUserId && u.role === 'admin');
-                if (foundUser && foundUser.status === 'Aktif') {
-                    currentUser = foundUser;
-                    document.getElementById('login-modal').classList.add('hidden');
-                    updateUserUI();
-                    return;
-                }
-            }
-            currentUser = null;
-            const modal = document.getElementById('login-modal');
-            modal.classList.remove('hidden');
-            trapFocusInModal(modal);
-        }
-
-        function renderActivityLogs() {
-            if (!currentUser || currentUser.role !== 'admin') return;
-            const tbody = document.getElementById('admin-history-table-body');
-            if (!tbody) return;
-            const logs = getActivityLogs();
-
-            if (logs.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">Tiada log aktiviti.</td></tr>`;
-                return;
-            }
-
-            tbody.innerHTML = logs.map(l => {
-                const dt = new Date(l.timestamp);
-                return `
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="p-2.5 font-mono text-[11px] text-slate-600">
-                            <div class="font-bold text-slate-800">${dt.toLocaleDateString('ms-MY')}</div>
-                            <div class="text-[10px] text-slate-400">${dt.toLocaleTimeString('ms-MY')}</div>
-                        </td>
-                        <td class="p-2.5 font-mono font-bold text-slate-900 text-xs">${escapeHTML(l.userId || '-')}</td>
-                        <td class="p-2.5"><span class="px-2 py-0.5 rounded-md text-[10px] font-bold border bg-slate-100 text-slate-800 border-slate-300">${escapeHTML(l.team || 'Tiada')}</span></td>
-                        <td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-300">${escapeHTML(l.role || 'User')}</span></td>
-                        <td class="p-2.5">
-                            <div class="font-bold text-slate-800 text-xs">${escapeHTML(l.action)}</div>
-                            <div class="text-slate-500 text-[11px]">${escapeHTML(l.details)}</div>
-                        </td>
-                        <td class="p-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${l.status === 'Berjaya' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-rose-100 text-rose-800 border border-rose-300'}">${escapeHTML(l.status)}</span></td>
-                        <td class="p-2.5 font-mono text-xs text-slate-600">${escapeHTML(l.ip || 'Local')}</td>
-                    </tr>
-                `;
-            }).join('');
-        }
-
-        function renderAdminLimitsTable() {
-            const tbody = document.getElementById('admin-limits-table-body');
-            if (!tbody) return;
-            const limits = getEventLimits();
-            const allEvents = [...TRACK_INDIVIDUAL, ...TRACK_TEAM, ...FIELD_EVENTS];
-
-            tbody.innerHTML = allEvents.map(ev => `
-                <tr class="hover:bg-slate-50">
-                    <td class="p-3 font-bold text-slate-800">${escapeHTML(ev)}</td>
-                    <td class="p-3 text-center">
-                        <input type="number" min="1" max="50" data-event="${escapeHTML(ev)}" data-gender="Lelaki" value="${limits[ev]?.Lelaki ?? 2}"
-                            class="limit-input w-20 px-2.5 py-1.5 border border-slate-300 rounded-xl text-center font-bold text-slate-800 focus:ring-2 focus:ring-[#0B2545]">
-                    </td>
-                    <td class="p-3 text-center">
-                        <input type="number" min="1" max="50" data-event="${escapeHTML(ev)}" data-gender="Perempuan" value="${limits[ev]?.Perempuan ?? 2}"
-                            class="limit-input w-20 px-2.5 py-1.5 border border-slate-300 rounded-xl text-center font-bold text-slate-800 focus:ring-2 focus:ring-[#0B2545]">
-                    </td>
-                </tr>
-            `).join('');
-        }
-
-        async function handleSaveEventLimits(e) {
-            e.preventDefault();
-            if (!currentUser || currentUser.role !== 'admin') return;
-            const limits = getEventLimits();
-            document.querySelectorAll('.limit-input').forEach(input => {
-                const { event: ev, gender } = input.dataset;
-                if (!limits[ev]) limits[ev] = { Lelaki: 2, Perempuan: 2 };
-                limits[ev][gender] = parseInt(input.value, 10) || 2;
-            });
-            await saveEventLimits(limits);
-            showToast("Had acara berjaya disimpan");
-            renderAll();
-        }
-
-        async function resetEventLimitsToDefault() {
-            if (!currentUser || currentUser.role !== 'admin') return;
-            const defaults = {};
-            [...TRACK_INDIVIDUAL, ...TRACK_TEAM, ...FIELD_EVENTS].forEach(ev => defaults[ev] = { Lelaki: 2, Perempuan: 2 });
-            await saveEventLimits(defaults);
-            renderAdminLimitsTable();
-            showToast("Had acara di-reset ke nilai asal (2).");
-            renderAll();
-        }
-
-        async function handleSaveClosingDate(e) {
-            e.preventDefault();
-            if (!currentUser || currentUser.role !== 'admin') return;
-            const newDate = document.getElementById('admin-date-input')?.value;
-            const newTime = document.getElementById('admin-time-input')?.value;
-            await setClosingDateTime(newDate, newTime);
-            closeAdminModal();
-            renderDashboard();
-            showToast("Tarikh tutup pendaftaran dikemas kini!");
-        }
-
-        async function handleDeleteClosingDate() {
-            if (!currentUser || currentUser.role !== 'admin') return;
-            await setClosingDateTime(null, null);
-            closeAdminModal();
-            renderDashboard();
-            showToast("Tarikh tutup pendaftaran dipadam.");
-        }
-
-        function handleLogout() {
-            sessionStorage.removeItem('skbk_auth_token_id');
-            currentUser = null;
-            document.getElementById('login-userid').value = '';
-            document.getElementById('login-password').value = '';
-            const modal = document.getElementById('login-modal');
-            modal.classList.remove('hidden');
-            trapFocusInModal(modal);
-            updateUserUI();
-        }
-
-        function updateUserUI() {
-            document.getElementById('current-user-badge-text').textContent = currentUser ? currentUser.name : 'Pengguna';
-            const isAdmin = currentUser && currentUser.role === 'admin';
-            document.getElementById('nav-admin').classList.toggle('hidden', !isAdmin);
-            document.getElementById('mobile-nav-admin').classList.toggle('hidden', !isAdmin);
-
-            const isTeamUser = currentUser && currentUser.team && currentUser.team !== "Tiada" && !isAdmin;
-            const pasSelect = document.getElementById('input-pasukan');
-            const pasFilter = document.getElementById('filter-pasukan');
-            if (pasSelect) { pasSelect.value = isTeamUser ? currentUser.team : pasSelect.value; pasSelect.disabled = isTeamUser; }
-            if (pasFilter) { pasFilter.value = isTeamUser ? currentUser.team : pasFilter.value; pasFilter.disabled = isTeamUser; }
-        }
-
-        function switchTab(tabId) {
-            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-            document.getElementById(`tab-${tabId}`)?.classList.remove('hidden');
-
-            ['dashboard', 'register', 'directory', 'summary'].forEach(id => {
-                const btn = document.getElementById(`nav-${id}`);
-                const mBtn = document.getElementById(`mobile-nav-${id}`);
-                if (id === tabId) {
-                    btn?.classList.add('bg-[#D4AF37]', 'text-[#101C35]', 'shadow-md');
-                    btn?.classList.remove('text-white/90');
-                    mBtn?.classList.add('bg-[#D4AF37]', 'text-[#101C35]', 'font-bold', 'shadow-md');
-                    mBtn?.classList.remove('text-white/90');
+            try {
+                if (window.auth && typeof window.signInWithEmailAndPassword === 'function') {
+                    await window.signInWithEmailAndPassword(window.auth, email, pass);
                 } else {
-                    btn?.classList.remove('bg-[#D4AF37]', 'text-[#101C35]', 'shadow-md');
-                    btn?.classList.add('text-white/90');
-                    mBtn?.classList.remove('bg-[#D4AF37]', 'text-[#101C35]', 'font-bold', 'shadow-md');
-                    mBtn?.classList.add('text-white/90');
+                    throw new Error("Firebase Auth belum sedia.");
                 }
-            });
 
-            if (tabId === 'dashboard') renderDashboard();
-            if (tabId === 'directory') renderAthletesTable();
-            if (tabId === 'summary') renderEventBreakdown();
-        }
+                const foundUser = getSystemUsers().find(u => u.role === 'admin') || DEFAULT_ACCOUNTS[0];
 
-        function initEventCheckboxes() {
-            const trackIndCont = document.getElementById('container-track-individual');
-            const trackTeamCont = document.getElementById('container-track-team');
-            const fieldCont = document.getElementById('container-field');
-
-            if (trackIndCont) {
-                trackIndCont.innerHTML = TRACK_INDIVIDUAL.map(ev => `
-                    <label class="flex items-center gap-2.5 p-3 sm:p-2.5 bg-white rounded-xl border border-slate-200 hover:border-[#123A63]/50 active:bg-[#EAF0F7] cursor-pointer text-xs font-semibold text-[#14263D] shadow-sm touch-manipulation">
-                        <input type="checkbox" name="acara" value="${escapeHTML(ev)}" class="w-4 h-4 text-[#0B2545] rounded focus:ring-[#0B2545] cursor-pointer">
-                        <span>${escapeHTML(ev)}</span>
-                    </label>
-                `).join('');
-            }
-            if (trackTeamCont) {
-                trackTeamCont.innerHTML = TRACK_TEAM.map(ev => `
-                    <label class="flex items-center gap-2.5 p-3 sm:p-2.5 bg-white rounded-xl border border-emerald-200 hover:border-emerald-400 active:bg-emerald-50 cursor-pointer text-xs font-semibold text-[#14263D] shadow-sm touch-manipulation">
-                        <input type="checkbox" name="acara" value="${escapeHTML(ev)}" class="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500 cursor-pointer">
-                        <span>${escapeHTML(ev)}</span>
-                    </label>
-                `).join('');
-            }
-            if (fieldCont) {
-                fieldCont.innerHTML = FIELD_EVENTS.map(ev => `
-                    <label class="flex items-center gap-2.5 p-3 sm:p-2.5 bg-white rounded-xl border border-[#E8CC7A] hover:border-[#C69A32] active:bg-[#F8F1DF] cursor-pointer text-xs font-semibold text-[#14263D] shadow-sm touch-manipulation">
-                        <input type="checkbox" name="acara" value="${escapeHTML(ev)}" class="w-4 h-4 text-[#C69A32] rounded focus:ring-[#C69A32] cursor-pointer">
-                        <span>${escapeHTML(ev)}</span>
-                    </label>
-                `).join('');
-            }
-
-            const filterAcara = document.getElementById('filter-acara');
-            if (filterAcara) {
-                const allEvents = [...TRACK_INDIVIDUAL, ...TRACK_TEAM, ...FIELD_EVENTS];
-                filterAcara.innerHTML = `<option value="">Semua Acara</option>` + allEvents.map(e => `<option value="${escapeHTML(e)}">${escapeHTML(e)}</option>`).join('');
+                currentUser = foundUser;
+                sessionStorage.setItem('skbk_auth_token_id', foundUser.id);
+                if (errDiv) errDiv.classList.add('hidden');
+                document.getElementById('login-modal').classList.add('hidden');
+                restoreFocusFromModal();
+                updateUserUI();
+                renderAll();
+                showToast(`Selamat datang, ${currentUser.name}!`);
+            } catch (authErr) {
+                console.error("Login Error:", authErr);
+                if (errDiv) {
+                    errDiv.textContent = "Emel atau Kata Laluan Salah!";
+                    errDiv.classList.remove('hidden');
+                }
             }
         }
 
@@ -2591,6 +2412,52 @@
         function resetForm() {
             document.getElementById('athlete-id').value = '';
             document.getElementById('athlete-form').reset();
+            updateUserUI();
+        }
+
+        function checkAuth() {
+            const savedUserId = sessionStorage.getItem('skbk_auth_token_id');
+            if (savedUserId) {
+                const foundUser = getSystemUsers().find(u => u.id.toLowerCase() === savedUserId.toLowerCase());
+                if (foundUser && foundUser.status === 'Aktif') {
+                    currentUser = foundUser;
+                    document.getElementById('login-modal').classList.add('hidden');
+                    updateUserUI();
+                    return;
+                }
+            }
+            currentUser = null;
+            const modal = document.getElementById('login-modal');
+            modal.classList.remove('hidden');
+            trapFocusInModal(modal);
+        }
+
+        function updateUserUI() {
+            document.getElementById('current-user-badge-text').textContent = currentUser ? currentUser.name : 'Pengguna';
+            const isAdmin = currentUser && currentUser.role === 'admin';
+            document.getElementById('nav-admin').classList.toggle('hidden', !isAdmin);
+            document.getElementById('mobile-nav-admin').classList.toggle('hidden', !isAdmin);
+
+            const isTeamUser = currentUser && currentUser.team && currentUser.team !== "Tiada" && !isAdmin;
+            const pasSelect = document.getElementById('input-pasukan');
+            const pasFilter = document.getElementById('filter-pasukan');
+            if (pasSelect) { pasSelect.value = isTeamUser ? currentUser.team : pasSelect.value; pasSelect.disabled = isTeamUser; }
+            if (pasFilter) { pasFilter.value = isTeamUser ? currentUser.team : pasFilter.value; pasFilter.disabled = isTeamUser; }
+        }
+
+        async function handleLogout() {
+            sessionStorage.removeItem('skbk_auth_token_id');
+            try {
+                if (window.auth && typeof window.signOut === 'function') {
+                    await window.signOut(window.auth);
+                }
+            } catch (e) {}
+            currentUser = null;
+            document.getElementById('login-userid').value = '';
+            document.getElementById('login-password').value = '';
+            const modal = document.getElementById('login-modal');
+            modal.classList.remove('hidden');
+            trapFocusInModal(modal);
             updateUserUI();
         }
 
@@ -3075,6 +2942,43 @@
             renderDashboard();
             renderAthletesTable();
             renderEventBreakdown();
+        }
+
+        function initEventCheckboxes() {
+            const trackIndCont = document.getElementById('container-track-individual');
+            const trackTeamCont = document.getElementById('container-track-team');
+            const fieldCont = document.getElementById('container-field');
+
+            if (trackIndCont) {
+                trackIndCont.innerHTML = TRACK_INDIVIDUAL.map(ev => `
+                    <label class="flex items-center gap-2.5 p-3 sm:p-2.5 bg-white rounded-xl border border-slate-200 hover:border-[#123A63]/50 active:bg-[#EAF0F7] cursor-pointer text-xs font-semibold text-[#14263D] shadow-sm touch-manipulation">
+                        <input type="checkbox" name="acara" value="${escapeHTML(ev)}" class="w-4 h-4 text-[#0B2545] rounded focus:ring-[#0B2545] cursor-pointer">
+                        <span>${escapeHTML(ev)}</span>
+                    </label>
+                `).join('');
+            }
+            if (trackTeamCont) {
+                trackTeamCont.innerHTML = TRACK_TEAM.map(ev => `
+                    <label class="flex items-center gap-2.5 p-3 sm:p-2.5 bg-white rounded-xl border border-emerald-200 hover:border-emerald-400 active:bg-emerald-50 cursor-pointer text-xs font-semibold text-[#14263D] shadow-sm touch-manipulation">
+                        <input type="checkbox" name="acara" value="${escapeHTML(ev)}" class="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500 cursor-pointer">
+                        <span>${escapeHTML(ev)}</span>
+                    </label>
+                `).join('');
+            }
+            if (fieldCont) {
+                fieldCont.innerHTML = FIELD_EVENTS.map(ev => `
+                    <label class="flex items-center gap-2.5 p-3 sm:p-2.5 bg-white rounded-xl border border-[#E8CC7A] hover:border-[#C69A32] active:bg-[#F8F1DF] cursor-pointer text-xs font-semibold text-[#14263D] shadow-sm touch-manipulation">
+                        <input type="checkbox" name="acara" value="${escapeHTML(ev)}" class="w-4 h-4 text-[#C69A32] rounded focus:ring-[#C69A32] cursor-pointer">
+                        <span>${escapeHTML(ev)}</span>
+                    </label>
+                `).join('');
+            }
+
+            const filterAcara = document.getElementById('filter-acara');
+            if (filterAcara) {
+                const allEvents = [...TRACK_INDIVIDUAL, ...TRACK_TEAM, ...FIELD_EVENTS];
+                filterAcara.innerHTML = `<option value="">Semua Acara</option>` + allEvents.map(e => `<option value="${escapeHTML(e)}">${escapeHTML(e)}</option>`).join('');
+            }
         }
 
         window.onload = function() {
