@@ -634,7 +634,7 @@
 
                 <div>
                     <label for="login-userid" class="block text-xs font-semibold uppercase tracking-wider text-[#17243A] mb-1">Emel / ID Pengguna</label>
-                    <input type="text" id="login-userid" required placeholder="admin@athletix.com"
+                    <input type="text" id="login-userid" required placeholder="admin@athletix.com" autocomplete="username"
                         class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#173B73] text-xs font-medium">
                 </div>
 
@@ -898,9 +898,6 @@
                 </button>
                 <button id="admin-tab-btn-terms" onclick="switchAdminTab('terms')" class="pb-2 px-2.5 sm:px-3 text-[11px] sm:text-xs font-bold text-[#64748B] hover:text-[#17243A] border-b-2 border-transparent transition whitespace-nowrap shrink-0 touch-manipulation">
                     <i class="fa-solid fa-file-contract mr-1" aria-hidden="true"></i> Syarat Penyertaan
-                </button>
-                <button id="admin-tab-btn-users" onclick="switchAdminTab('users')" class="pb-2 px-2.5 sm:px-3 text-[11px] sm:text-xs font-bold text-[#64748B] hover:text-[#17243A] border-b-2 border-transparent transition whitespace-nowrap shrink-0 touch-manipulation">
-                    <i class="fa-solid fa-users-gear mr-1" aria-hidden="true"></i> Pengurusan Pengguna
                 </button>
                 <button id="admin-tab-btn-history" onclick="switchAdminTab('history')" class="pb-2 px-2.5 sm:px-3 text-[11px] sm:text-xs font-bold text-[#64748B] hover:text-[#17243A] border-b-2 border-transparent transition whitespace-nowrap shrink-0 touch-manipulation">
                     <i class="fa-solid fa-clock-rotate-left mr-1" aria-hidden="true"></i> Sejarah & Log Aktiviti
@@ -1544,6 +1541,13 @@
             "Kenyalang": { bg: "bg-amber-100", text: "text-amber-800", border: "border-amber-300", hex: "#f59e0b" }
         };
 
+        const TEAM_EMAIL_MAP = {
+            "helang@skbk.com": { name: "Pengurus Helang", role: "manager", team: "Helang" },
+            "garuda@skbk.com": { name: "Pengurus Garuda", role: "manager", team: "Garuda" },
+            "rajawali@skbk.com": { name: "Pengurus Rajawali", role: "manager", team: "Rajawali" },
+            "kenyalang@skbk.com": { name: "Pengurus Kenyalang", role: "manager", team: "Kenyalang" }
+        };
+
         let athletes = [];
         let systemUsers = [...DEFAULT_ACCOUNTS];
         let activityLogs = [];
@@ -1807,7 +1811,7 @@
         }
 
         function switchAdminTab(tab) {
-            const tabs = ['date', 'limits', 'eligibility', 'terms', 'users', 'history'];
+            const tabs = ['date', 'limits', 'eligibility', 'terms', 'history'];
             tabs.forEach(t => {
                 const tabEl = document.getElementById(`admin-tab-${t}`);
                 const btnEl = document.getElementById(`admin-tab-btn-${t}`);
@@ -1826,8 +1830,130 @@
             if (tab === 'limits') renderAdminLimitsTable();
             if (tab === 'eligibility') renderAdminEligibilityTable();
             if (tab === 'terms') renderAdminTermsTable();
-            if (tab === 'users') renderUsersTable();
             if (tab === 'history') renderActivityLogs();
+        }
+
+        function renderActivityLogs() {
+            if (!currentUser || currentUser.role !== 'admin') return;
+            const tbody = document.getElementById('admin-history-table-body');
+            if (!tbody) return;
+
+            const searchKey = (document.getElementById('filter-log-search')?.value || '').toLowerCase().trim();
+            const teamFilter = document.getElementById('filter-log-team')?.value || '';
+            let logs = getActivityLogs();
+
+            if (teamFilter) {
+                if (teamFilter === 'Admin') {
+                    logs = logs.filter(l => l.role === 'Admin Utama' || (l.userId || '').toLowerCase().includes('admin'));
+                } else {
+                    logs = logs.filter(l => l.team === teamFilter);
+                }
+            }
+            if (searchKey) {
+                logs = logs.filter(l =>
+                    (l.userName || '').toLowerCase().includes(searchKey) ||
+                    (l.userId || '').toLowerCase().includes(searchKey) ||
+                    (l.action || '').toLowerCase().includes(searchKey) ||
+                    (l.details || '').toLowerCase().includes(searchKey)
+                );
+            }
+
+            if (logs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">Tiada log aktiviti.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = logs.map(l => {
+                const dt = new Date(l.timestamp);
+                const statusCls = l.status === 'Berjaya'
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                    : 'bg-rose-100 text-rose-800 border border-rose-300';
+                return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="p-2.5 font-mono text-[11px] text-slate-600">
+                            <div class="font-bold text-slate-800">${dt.toLocaleDateString('ms-MY')}</div>
+                            <div class="text-[10px] text-slate-400">${dt.toLocaleTimeString('ms-MY')}</div>
+                        </td>
+                        <td class="p-2.5 font-mono font-bold text-slate-900 text-xs">${escapeHTML(l.userId || '-')}</td>
+                        <td class="p-2.5"><span class="px-2 py-0.5 rounded-md text-[10px] font-bold border bg-slate-100 text-slate-800 border-slate-300">${escapeHTML(l.team || 'Tiada')}</span></td>
+                        <td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-300">${escapeHTML(l.role || 'User')}</span></td>
+                        <td class="p-2.5">
+                            <div class="font-bold text-slate-800 text-xs">${escapeHTML(l.action)}</div>
+                            <div class="text-slate-500 text-[11px]">${escapeHTML(l.details)}</div>
+                        </td>
+                        <td class="p-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusCls}">${escapeHTML(l.status)}</span></td>
+                        <td class="p-2.5 font-mono text-xs text-slate-600">${escapeHTML(l.ip || 'Local')}${l.device ? ` • ${escapeHTML(l.device)} (${escapeHTML(l.os || '-')})` : ''}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderAdminLimitsTable() {
+            const tbody = document.getElementById('admin-limits-table-body');
+            if (!tbody) return;
+            const limits = getEventLimits();
+            const allEvents = [...TRACK_INDIVIDUAL, ...TRACK_TEAM, ...FIELD_EVENTS];
+
+            tbody.innerHTML = allEvents.map(ev => `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3 font-bold text-slate-800">${escapeHTML(ev)}</td>
+                    <td class="p-3 text-center">
+                        <input type="number" min="1" max="50" data-event="${escapeHTML(ev)}" data-gender="Lelaki" value="${limits[ev]?.Lelaki ?? 2}"
+                            class="limit-input w-20 px-2.5 py-1.5 border border-slate-300 rounded-xl text-center font-bold text-slate-800 focus:ring-2 focus:ring-[#173B73]">
+                    </td>
+                    <td class="p-3 text-center">
+                        <input type="number" min="1" max="50" data-event="${escapeHTML(ev)}" data-gender="Perempuan" value="${limits[ev]?.Perempuan ?? 2}"
+                            class="limit-input w-20 px-2.5 py-1.5 border border-slate-300 rounded-xl text-center font-bold text-slate-800 focus:ring-2 focus:ring-[#173B73]">
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        async function handleSaveEventLimits(e) {
+            e.preventDefault();
+            if (!currentUser || currentUser.role !== 'admin') return;
+            const limits = getEventLimits();
+            document.querySelectorAll('.limit-input').forEach(input => {
+                const { event: ev, gender } = input.dataset;
+                if (!limits[ev]) limits[ev] = { Lelaki: 2, Perempuan: 2 };
+                limits[ev][gender] = parseInt(input.value, 10) || 2;
+            });
+            await saveEventLimits(limits);
+            logActivity("Kemaskini Had Penyertaan", "Mengemas kini had kuota penyertaan acara.");
+            showToast("Had acara berjaya disimpan.");
+            renderAll();
+        }
+
+        async function resetEventLimitsToDefault() {
+            if (!currentUser || currentUser.role !== 'admin') return;
+            const defaults = {};
+            [...TRACK_INDIVIDUAL, ...TRACK_TEAM, ...FIELD_EVENTS].forEach(ev => defaults[ev] = { Lelaki: 2, Perempuan: 2 });
+            await saveEventLimits(defaults);
+            renderAdminLimitsTable();
+            logActivity("Reset Had Penyertaan", "Memulihkan had kuota penyertaan ke nilai asal (2).");
+            showToast("Had acara di-reset ke nilai asal (2).");
+            renderAll();
+        }
+
+        async function handleSaveClosingDate(e) {
+            e.preventDefault();
+            if (!currentUser || currentUser.role !== 'admin') return;
+            const newDate = document.getElementById('admin-date-input')?.value;
+            const newTime = document.getElementById('admin-time-input')?.value;
+            await setClosingDateTime(newDate, newTime);
+            logActivity("Kemaskini Tarikh Tutup", `Tarikh tutup ditetapkan kepada ${newDate} ${newTime}.`);
+            closeAdminModal();
+            renderDashboard();
+            showToast("Tarikh tutup pendaftaran dikemas kini!");
+        }
+
+        async function handleDeleteClosingDate() {
+            if (!currentUser || currentUser.role !== 'admin') return;
+            await setClosingDateTime(null, null);
+            logActivity("Padam Tarikh Tutup", "Tarikh tutup pendaftaran telah dipadam.");
+            closeAdminModal();
+            renderDashboard();
+            showToast("Tarikh tutup pendaftaran dipadam.");
         }
 
         function renderAdminEligibilityTable() {
@@ -2253,16 +2379,18 @@
 
         async function handleLogin(e) {
             e.preventDefault();
-            const uidInput = document.getElementById('login-userid')?.value.trim();
-            const pass = document.getElementById('login-password')?.value.trim();
+            const uidInput = (document.getElementById('login-userid')?.value || '').trim();
+            const pass = (document.getElementById('login-password')?.value || '').trim();
             const errDiv = document.getElementById('login-error');
 
-            // Sokongan emel Admin Utama atau kata kunci 'admin'
+            // Sokongan emel Firebase Auth (atau kata kunci 'admin' -> admin@athletix.com)
             const email = uidInput.toLowerCase() === 'admin' ? 'admin@athletix.com' : uidInput.toLowerCase();
 
-            if (email !== 'admin@athletix.com') {
+            // Sahkan format emel sebelum menghantar ke Firebase Auth
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (!emailRegex.test(email)) {
                 if (errDiv) {
-                    errDiv.textContent = "Akses ditolak! Hanya admin@athletix.com dibenarkan.";
+                    errDiv.textContent = "Sila masukkan format emel yang sah (contoh: admin@athletix.com).";
                     errDiv.classList.remove('hidden');
                 }
                 return;
@@ -2275,7 +2403,34 @@
                     throw new Error("Firebase Auth belum sedia.");
                 }
 
-                const foundUser = getSystemUsers().find(u => u.role === 'admin') || DEFAULT_ACCOUNTS[0];
+                const isAdmin = email === 'admin@athletix.com';
+                if (!isAdmin && isPastClosingDate()) {
+                    if (window.signOut) await window.signOut(window.auth);
+                    if (errDiv) {
+                        errDiv.textContent = `Pendaftaran telah ditutup pada ${getFormattedClosingDate()}.`;
+                        errDiv.classList.remove('hidden');
+                    }
+                    return;
+                }
+
+                const mappedTeam = TEAM_EMAIL_MAP[email];
+                const foundUser = isAdmin
+                    ? (getSystemUsers().find(u => u.role === 'admin') || DEFAULT_ACCOUNTS[0])
+                    : (mappedTeam
+                        ? {
+                            id: email,
+                            name: mappedTeam.name,
+                            role: mappedTeam.role,
+                            team: mappedTeam.team,
+                            status: 'Aktif'
+                        }
+                        : {
+                            id: email,
+                            name: email.split('@')[0].toUpperCase(),
+                            role: 'manager',
+                            team: 'Tiada',
+                            status: 'Aktif'
+                        });
 
                 currentUser = foundUser;
                 sessionStorage.setItem('skbk_auth_token_id', foundUser.id);
@@ -2288,7 +2443,15 @@
             } catch (authErr) {
                 console.error("Login Error:", authErr);
                 if (errDiv) {
-                    errDiv.textContent = "Emel atau Kata Laluan Salah!";
+                    if (authErr.code === 'auth/invalid-email') {
+                        errDiv.textContent = "Format emel tidak sah! Sila guna emel penuh seperti admin@athletix.com.";
+                    } else if (authErr.code === 'auth/user-not-found' || authErr.code === 'auth/wrong-password' || authErr.code === 'auth/invalid-credential') {
+                        errDiv.textContent = "Emel atau Kata Laluan Salah!";
+                    } else if (authErr.code === 'auth/too-many-requests') {
+                        errDiv.textContent = "Terlalu banyak cubaan gagal. Sila cuba sebentar lagi.";
+                    } else {
+                        errDiv.textContent = "Emel atau Kata Laluan Salah!";
+                    }
                     errDiv.classList.remove('hidden');
                 }
             }
@@ -2418,7 +2581,26 @@
         function checkAuth() {
             const savedUserId = sessionStorage.getItem('skbk_auth_token_id');
             if (savedUserId) {
-                const foundUser = getSystemUsers().find(u => u.id.toLowerCase() === savedUserId.toLowerCase());
+                const normalizedId = savedUserId.toLowerCase();
+                const isAdmin = normalizedId === 'admin' || normalizedId === 'admin@athletix.com';
+                const mappedTeam = TEAM_EMAIL_MAP[normalizedId];
+                const foundUser = isAdmin
+                    ? (getSystemUsers().find(u => u.role === 'admin') || DEFAULT_ACCOUNTS[0])
+                    : (mappedTeam
+                        ? {
+                            id: normalizedId,
+                            name: mappedTeam.name,
+                            role: mappedTeam.role,
+                            team: mappedTeam.team,
+                            status: 'Aktif'
+                        }
+                        : {
+                            id: savedUserId,
+                            name: savedUserId.split('@')[0].toUpperCase(),
+                            role: 'manager',
+                            team: 'Tiada',
+                            status: 'Aktif'
+                        });
                 if (foundUser && foundUser.status === 'Aktif') {
                     currentUser = foundUser;
                     document.getElementById('login-modal').classList.add('hidden');
@@ -2443,6 +2625,31 @@
             const pasFilter = document.getElementById('filter-pasukan');
             if (pasSelect) { pasSelect.value = isTeamUser ? currentUser.team : pasSelect.value; pasSelect.disabled = isTeamUser; }
             if (pasFilter) { pasFilter.value = isTeamUser ? currentUser.team : pasFilter.value; pasFilter.disabled = isTeamUser; }
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`)?.classList.remove('hidden');
+
+            ['dashboard', 'register', 'directory', 'summary'].forEach(id => {
+                const btn = document.getElementById(`nav-${id}`);
+                const mBtn = document.getElementById(`mobile-nav-${id}`);
+                if (id === tabId) {
+                    btn?.classList.add('bg-[#D4AF37]', 'text-[#101C35]', 'shadow-md', 'shadow-[#D4AF37]/30', 'font-bold');
+                    btn?.classList.remove('text-white/90', 'font-semibold', 'hover:bg-white/10');
+                    mBtn?.classList.add('bg-[#D4AF37]', 'text-[#101C35]', 'font-bold', 'shadow-md');
+                    mBtn?.classList.remove('text-white/90');
+                } else {
+                    btn?.classList.remove('bg-[#D4AF37]', 'text-[#101C35]', 'shadow-md', 'shadow-[#D4AF37]/30', 'font-bold');
+                    btn?.classList.add('text-white/90', 'font-semibold', 'hover:bg-white/10');
+                    mBtn?.classList.remove('bg-[#D4AF37]', 'text-[#101C35]', 'font-bold', 'shadow-md');
+                    mBtn?.classList.add('text-white/90');
+                }
+            });
+
+            if (tabId === 'dashboard') renderDashboard();
+            if (tabId === 'directory') renderAthletesTable();
+            if (tabId === 'summary') renderEventBreakdown();
         }
 
         async function handleLogout() {
