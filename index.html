@@ -1470,12 +1470,10 @@
                     try {
                         await signInWithCustomToken(auth, __initial_auth_token);
                     } catch (tokenErr) {
-                        await signInAnonymously(auth);
+                        console.warn("Custom token sign-in skipped:", tokenErr.message || tokenErr);
                     }
-                } else {
-                    await signInAnonymously(auth);
                 }
-                
+
                 onAuthStateChanged(auth, (user) => {
                     if (user) {
                         window.firebaseReady = true;
@@ -1486,8 +1484,7 @@
                 });
             } catch (err) {
                 console.error("Firebase Auth Error:", err);
-                window.firebaseReady = true;
-                if (typeof window.onFirebaseReady === 'function') window.onFirebaseReady();
+                window.firebaseReady = false;
             }
         }
         initFirebase();
@@ -1701,7 +1698,7 @@
             const newLog = {
                 id: Date.now().toString() + '_' + Math.random().toString(36).substring(2, 7),
                 timestamp: new Date().toISOString(),
-                userId: activeUser.id || "Sistem",
+                userId: activeUser.email || activeUser.id || "Sistem",
                 userName: activeUser.name || "Sistem",
                 team: activeUser.team || "Tiada",
                 role: activeUser.role === 'admin' ? "Admin Utama" : (activeUser.role || "Pengurus Pasukan"),
@@ -2415,10 +2412,15 @@
 
                 const mappedTeam = TEAM_EMAIL_MAP[email];
                 const foundUser = isAdmin
-                    ? (getSystemUsers().find(u => u.role === 'admin') || DEFAULT_ACCOUNTS[0])
+                    ? {
+                        ...(getSystemUsers().find(u => u.role === 'admin') || DEFAULT_ACCOUNTS[0]),
+                        id: email,
+                        email: email
+                    }
                     : (mappedTeam
                         ? {
                             id: email,
+                            email: email,
                             name: mappedTeam.name,
                             role: mappedTeam.role,
                             team: mappedTeam.team,
@@ -2426,6 +2428,7 @@
                         }
                         : {
                             id: email,
+                            email: email,
                             name: email.split('@')[0].toUpperCase(),
                             role: 'manager',
                             team: 'Tiada',
@@ -2434,6 +2437,7 @@
 
                 currentUser = foundUser;
                 sessionStorage.setItem('skbk_auth_token_id', foundUser.id);
+                logActivity("Log Masuk", `Pengguna log masuk menggunakan emel: ${email}`, "Berjaya", foundUser);
                 if (errDiv) errDiv.classList.add('hidden');
                 document.getElementById('login-modal').classList.add('hidden');
                 restoreFocusFromModal();
