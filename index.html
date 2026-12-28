@@ -899,9 +899,6 @@
                 <button id="admin-tab-btn-terms" onclick="switchAdminTab('terms')" class="pb-2 px-2.5 sm:px-3 text-[11px] sm:text-xs font-bold text-[#64748B] hover:text-[#17243A] border-b-2 border-transparent transition whitespace-nowrap shrink-0 touch-manipulation">
                     <i class="fa-solid fa-file-contract mr-1" aria-hidden="true"></i> Syarat Penyertaan
                 </button>
-                <button id="admin-tab-btn-history" onclick="switchAdminTab('history')" class="pb-2 px-2.5 sm:px-3 text-[11px] sm:text-xs font-bold text-[#64748B] hover:text-[#17243A] border-b-2 border-transparent transition whitespace-nowrap shrink-0 touch-manipulation">
-                    <i class="fa-solid fa-clock-rotate-left mr-1" aria-hidden="true"></i> Sejarah & Log Aktiviti
-                </button>
             </div>
 
             <!-- Tab 1: Date Settings -->
@@ -1108,61 +1105,6 @@
                                 </tr>
                             </thead>
                             <tbody id="admin-users-table-body" class="divide-y divide-slate-100">
-                                <!-- Generated via JS -->
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Tab 4: Data History & Log Aktiviti -->
-            <div id="admin-tab-history" class="hidden space-y-4 overflow-y-auto flex-grow pr-1">
-                <div id="history-access-denied" class="hidden p-6 bg-rose-50 border border-rose-200 rounded-2xl text-center space-y-3">
-                    <div class="w-12 h-12 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center text-xl mx-auto font-bold shadow-sm">
-                        <i class="fa-solid fa-user-slash" aria-hidden="true"></i>
-                    </div>
-                    <h4 class="text-sm font-bold text-rose-900 font-heading">Akses Ditolak</h4>
-                    <p class="text-xs text-rose-700 font-semibold">Anda tidak mempunyai kebenaran untuk melihat halaman ini.</p>
-                </div>
-
-                <div id="history-content-container" class="space-y-4">
-                    <div class="p-3 bg-[#F4F6FA] border border-slate-200 rounded-xl text-[#17243A] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <i class="fa-solid fa-clock-rotate-left text-[#173B73] shrink-0" aria-hidden="true"></i>
-                            <span>Pemantauan aktiviti dan sejarah perubahan data secara masa nyata.</span>
-                        </div>
-                        <button onclick="clearActivityLogs()" class="text-[11px] font-semibold text-rose-600 hover:text-rose-800 underline self-end sm:self-auto shrink-0 touch-manipulation">
-                            <i class="fa-solid fa-trash-can mr-1" aria-hidden="true"></i> Padam Log
-                        </button>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input type="text" id="filter-log-search" oninput="renderActivityLogs()" placeholder="Cari nama, tindakan, atau butiran..." aria-label="Cari Log Aktiviti"
-                            class="px-3 py-2 sm:py-1.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#173B73]">
-                        <select id="filter-log-team" onchange="renderActivityLogs()" aria-label="Tapis mengikut Pasukan Log" class="px-3 py-2 sm:py-1.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#173B73]">
-                            <option value="">Semua Pasukan / Pengguna</option>
-                            <option value="Admin">Admin Utama</option>
-                            <option value="Helang">Helang</option>
-                            <option value="Garuda">Garuda</option>
-                            <option value="Rajawali">Rajawali</option>
-                            <option value="Kenyalang">Kenyalang</option>
-                        </select>
-                    </div>
-
-                    <div class="overflow-x-auto border border-slate-200 rounded-xl shadow-sm">
-                        <table class="w-full text-left text-xs min-w-[850px]">
-                            <thead class="bg-[#101C35] text-white font-bold uppercase tracking-wider border-b border-[#173B73]">
-                                <tr>
-                                    <th scope="col" class="p-2.5">Tarikh & Masa</th>
-                                    <th scope="col" class="p-2.5">ID Pengguna</th>
-                                    <th scope="col" class="p-2.5">Pasukan</th>
-                                    <th scope="col" class="p-2.5">Peranan</th>
-                                    <th scope="col" class="p-2.5">Aktiviti & Butiran</th>
-                                    <th scope="col" class="p-2.5 text-center">Status</th>
-                                    <th scope="col" class="p-2.5">IP, Peranti & Sistem</th>
-                                </tr>
-                            </thead>
-                            <tbody id="admin-history-table-body" class="divide-y divide-slate-100">
                                 <!-- Generated via JS -->
                             </tbody>
                         </table>
@@ -1689,44 +1631,6 @@
             systemUsers = users;
         }
 
-        function getActivityLogs() { return activityLogs; }
-
-        async function logActivity(action, details, status = "Berjaya", userOverride = null) {
-            const activeUser = userOverride || currentUser || { id: "Sistem", name: "Sistem", role: "Sistem", team: "Sistem" };
-            const devInfo = getDeviceInfo();
-
-            const newLog = {
-                id: Date.now().toString() + '_' + Math.random().toString(36).substring(2, 7),
-                timestamp: new Date().toISOString(),
-                userId: activeUser.email || activeUser.id || "Sistem",
-                userName: activeUser.name || "Sistem",
-                team: activeUser.team || "Tiada",
-                role: activeUser.role === 'admin' ? "Admin Utama" : (activeUser.role || "Pengurus Pasukan"),
-                action, details, status,
-                ip: "Sesi Tempatan",
-                device: devInfo.device,
-                browser: devInfo.browser,
-                os: devInfo.os
-            };
-
-            try {
-                const { db, appId, doc, setDoc } = window;
-                if (db) await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'activity_logs', newLog.id), newLog);
-            } catch(e) { console.error("Logging error:", e); }
-        }
-
-        async function clearActivityLogs() {
-            if (!currentUser || currentUser.role !== 'admin') return;
-            try {
-                const { db, appId, collection, getDocs, deleteDoc, doc } = window;
-                const snap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'activity_logs'));
-                for (const d of snap.docs) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'activity_logs', d.id));
-                activityLogs = [];
-                renderActivityLogs();
-                showToast("Semua rekod log aktiviti telah dipadam.");
-            } catch(e) { showToast("Gagal memadam log aktiviti.", "error"); }
-        }
-
         function getEventLimits() {
             if (eventLimitsData) return eventLimitsData;
             const defaults = {};
@@ -1808,7 +1712,7 @@
         }
 
         function switchAdminTab(tab) {
-            const tabs = ['date', 'limits', 'eligibility', 'terms', 'history'];
+            const tabs = ['date', 'limits', 'eligibility', 'terms'];
             tabs.forEach(t => {
                 const tabEl = document.getElementById(`admin-tab-${t}`);
                 const btnEl = document.getElementById(`admin-tab-btn-${t}`);
@@ -1827,62 +1731,6 @@
             if (tab === 'limits') renderAdminLimitsTable();
             if (tab === 'eligibility') renderAdminEligibilityTable();
             if (tab === 'terms') renderAdminTermsTable();
-            if (tab === 'history') renderActivityLogs();
-        }
-
-        function renderActivityLogs() {
-            if (!currentUser || currentUser.role !== 'admin') return;
-            const tbody = document.getElementById('admin-history-table-body');
-            if (!tbody) return;
-
-            const searchKey = (document.getElementById('filter-log-search')?.value || '').toLowerCase().trim();
-            const teamFilter = document.getElementById('filter-log-team')?.value || '';
-            let logs = getActivityLogs();
-
-            if (teamFilter) {
-                if (teamFilter === 'Admin') {
-                    logs = logs.filter(l => l.role === 'Admin Utama' || (l.userId || '').toLowerCase().includes('admin'));
-                } else {
-                    logs = logs.filter(l => l.team === teamFilter);
-                }
-            }
-            if (searchKey) {
-                logs = logs.filter(l =>
-                    (l.userName || '').toLowerCase().includes(searchKey) ||
-                    (l.userId || '').toLowerCase().includes(searchKey) ||
-                    (l.action || '').toLowerCase().includes(searchKey) ||
-                    (l.details || '').toLowerCase().includes(searchKey)
-                );
-            }
-
-            if (logs.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">Tiada log aktiviti.</td></tr>`;
-                return;
-            }
-
-            tbody.innerHTML = logs.map(l => {
-                const dt = new Date(l.timestamp);
-                const statusCls = l.status === 'Berjaya'
-                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                    : 'bg-rose-100 text-rose-800 border border-rose-300';
-                return `
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="p-2.5 font-mono text-[11px] text-slate-600">
-                            <div class="font-bold text-slate-800">${dt.toLocaleDateString('ms-MY')}</div>
-                            <div class="text-[10px] text-slate-400">${dt.toLocaleTimeString('ms-MY')}</div>
-                        </td>
-                        <td class="p-2.5 font-mono font-bold text-slate-900 text-xs">${escapeHTML(l.userId || '-')}</td>
-                        <td class="p-2.5"><span class="px-2 py-0.5 rounded-md text-[10px] font-bold border bg-slate-100 text-slate-800 border-slate-300">${escapeHTML(l.team || 'Tiada')}</span></td>
-                        <td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-300">${escapeHTML(l.role || 'User')}</span></td>
-                        <td class="p-2.5">
-                            <div class="font-bold text-slate-800 text-xs">${escapeHTML(l.action)}</div>
-                            <div class="text-slate-500 text-[11px]">${escapeHTML(l.details)}</div>
-                        </td>
-                        <td class="p-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusCls}">${escapeHTML(l.status)}</span></td>
-                        <td class="p-2.5 font-mono text-xs text-slate-600">${escapeHTML(l.ip || 'Local')}${l.device ? ` • ${escapeHTML(l.device)} (${escapeHTML(l.os || '-')})` : ''}</td>
-                    </tr>
-                `;
-            }).join('');
         }
 
         function renderAdminLimitsTable() {
@@ -1916,7 +1764,6 @@
                 limits[ev][gender] = parseInt(input.value, 10) || 2;
             });
             await saveEventLimits(limits);
-            logActivity("Kemaskini Had Penyertaan", "Mengemas kini had kuota penyertaan acara.");
             showToast("Had acara berjaya disimpan.");
             renderAll();
         }
@@ -1927,7 +1774,6 @@
             [...TRACK_INDIVIDUAL, ...TRACK_TEAM, ...FIELD_EVENTS].forEach(ev => defaults[ev] = { Lelaki: 2, Perempuan: 2 });
             await saveEventLimits(defaults);
             renderAdminLimitsTable();
-            logActivity("Reset Had Penyertaan", "Memulihkan had kuota penyertaan ke nilai asal (2).");
             showToast("Had acara di-reset ke nilai asal (2).");
             renderAll();
         }
@@ -1938,7 +1784,6 @@
             const newDate = document.getElementById('admin-date-input')?.value;
             const newTime = document.getElementById('admin-time-input')?.value;
             await setClosingDateTime(newDate, newTime);
-            logActivity("Kemaskini Tarikh Tutup", `Tarikh tutup ditetapkan kepada ${newDate} ${newTime}.`);
             closeAdminModal();
             renderDashboard();
             showToast("Tarikh tutup pendaftaran dikemas kini!");
@@ -1947,7 +1792,6 @@
         async function handleDeleteClosingDate() {
             if (!currentUser || currentUser.role !== 'admin') return;
             await setClosingDateTime(null, null);
-            logActivity("Padam Tarikh Tutup", "Tarikh tutup pendaftaran telah dipadam.");
             closeAdminModal();
             renderDashboard();
             showToast("Tarikh tutup pendaftaran dipadam.");
@@ -2000,7 +1844,6 @@
             });
 
             await saveEventEligibility(newEligibility);
-            logActivity("Kemaskini Kelayakan Acara", "Mengemas kini pemetaan tahun kelayakan acara.");
             showToast("Tetapan kelayakan acara berjaya disimpan!");
             renderAll();
         }
@@ -2009,7 +1852,6 @@
             if (!currentUser || currentUser.role !== 'admin') return;
             await saveEventEligibility(DEFAULT_EVENT_ELIGIBILITY);
             renderAdminEligibilityTable();
-            logActivity("Reset Kelayakan Acara", "Memulihkan kelayakan acara ke nilai asal.");
             showToast("Tetapan kelayakan acara di-reset ke nilai asal.");
             renderAll();
         }
@@ -2437,7 +2279,6 @@
 
                 currentUser = foundUser;
                 sessionStorage.setItem('skbk_auth_token_id', foundUser.id);
-                logActivity("Log Masuk", `Pengguna log masuk menggunakan emel: ${email}`, "Berjaya", foundUser);
                 if (errDiv) errDiv.classList.add('hidden');
                 document.getElementById('login-modal').classList.add('hidden');
                 restoreFocusFromModal();
